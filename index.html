@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タスク帳</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef3f1; --card:#fff; --text:#17302b; --line:#c5d5d0; --accent:#0f766e; --on:#fff; --warn:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10201d; --card:#18302b; --text:#e4efec; --line:#35534c; --accent:#5eead4; --on:#10201d; --warn:#fca5a5; }
+  }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"BIZ UDPGothic", Meiryo, sans-serif; }
+  main { max-width:36rem; margin:0 auto; padding:2rem 1rem; }
+  form, nav { display:flex; flex-wrap:wrap; gap:.5rem; margin:1rem 0; }
+  #text { flex:1 1 100%; }
+  input, select, button { font:inherit; padding:.5rem .7rem; border:1px solid var(--line); border-radius:.4rem; background:var(--card); color:var(--text); }
+  button { cursor:pointer; }
+  #submit, nav .on { background:var(--accent); color:var(--on); }
+  ul { list-style:none; margin:0; padding:0; background:var(--card); border-radius:.5rem; }
+  li { display:flex; align-items:center; gap:.6rem; padding:.7rem; border-bottom:1px solid var(--line); }
+  li div { flex:1; overflow-wrap:anywhere; }
+  li.done div { text-decoration:line-through; opacity:.55; }
+  li.late small { color:var(--warn); font-weight:bold; }
+  small { display:block; }
+  #cal { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+  #cal b { text-align:center; }
+  #cal button { padding:.3rem 0; min-height:3.2rem; }
+  #cal .today { border:2px solid var(--accent); }
+  #cal .on { background:var(--accent); color:var(--on); }
+  #month { display:flex; justify-content:space-between; align-items:center; margin:1rem 0 .5rem; }
+  body { min-height:100vh; background:linear-gradient(160deg, var(--a), var(--b)) fixed; }
+  body { --a:#cfe9e3; --b:#dbe4f5; }
+  body[data-bg="空"] { --a:#cae6fb; --b:#eef6fd; }
+  body[data-bg="桜"] { --a:#f8dbe5; --b:#fbf0e8; }
+  body[data-bg="無地"] { --a:var(--bg); --b:var(--bg); }
+  @media (prefers-color-scheme: dark) {
+    body { --a:#0f2b27; --b:#151d33; }
+    body[data-bg="空"] { --a:#0d2438; --b:#111a26; }
+    body[data-bg="桜"] { --a:#331b27; --b:#1f1a22; }
+  }
+  main { background:var(--card); margin:1.5rem auto; padding:1.5rem; border-radius:1rem; box-shadow:0 4px 24px #0002; }
+  ul { border:1px solid var(--line); }
+  ul:empty { display:none; }
+  @media (max-width:40rem) { main { margin:.5rem; padding:1rem; } }
+  header { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; padding:.7rem 1.5rem; background:var(--card); box-shadow:0 2px 8px #0002; }
+  header h1 { margin:0 auto 0 0; font-size:1.4rem; color:var(--accent); }
+  main { display:grid; grid-template-columns:20rem 1fr; gap:1.25rem; align-items:start; max-width:64rem; background:none; box-shadow:none; padding:0 1rem; }
+  .panel { background:var(--card); border-radius:.8rem; padding:1.25rem; box-shadow:0 2px 12px #0001; min-width:0; }
+  .panel h2 { margin:0; }
+  #month { margin-top:0; }
+  nav { flex-direction:column; }
+  nav button { text-align:left; }
+  li:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  footer { text-align:center; padding:1rem; font-size:.85rem; }
+  @media (max-width:48rem) {
+    header { position:static; }
+    main { grid-template-columns:1fr; margin:1rem auto; padding:0 .5rem; }
+    aside { order:2; }
+  }
+  #count { margin-top:.75rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>タスク帳</h1>
+  <label>背景 <select id="bg"><option>若葉</option><option>空</option><option>桜</option><option>無地</option></select></label>
+  <button type="button" id="export">バックアップを保存</button>
+  <button type="button" id="import">バックアップから復元</button>
+  <button type="button" id="ics">カレンダーに書き出す</button>
+  <button type="button" id="google">Googleと連携</button>
+  <span id="status"></span>
+  <input type="file" id="file" accept=".json" hidden>
+</header>
+<main>
+  <aside class="panel">
+    <div id="month"><button type="button" id="prev" aria-label="前の月">‹</button><strong id="title"></strong><button type="button" id="next" aria-label="次の月">›</button></div>
+    <div id="cal"></div>
+    <nav id="filters"></nav>
+  </aside>
+  <section class="panel">
+    <h2 id="heading"></h2>
+    <div id="count"></div>
+    <form id="form">
+      <input id="text" placeholder="やることを入力" aria-label="やること" required>
+      <input type="date" id="due" aria-label="期限">
+      <select id="pri" aria-label="優先度">
+        <option value="1">優先度 高</option>
+        <option value="2" selected>優先度 中</option>
+        <option value="3">優先度 低</option>
+      </select>
+      <select id="repeat" aria-label="繰り返し">
+        <option value="">繰り返しなし</option><option>毎日</option><option>毎週</option><option>毎月</option>
+      </select>
+      <button id="submit">追加</button>
+    </form>
+    <ul id="list"></ul>
+    <p id="undo" hidden>削除しました <button>元に戻す</button></p>
+  </section>
+</main>
+<footer>データはこのブラウザに保存されます</footer>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+  const $ = id => document.getElementById(id);
+  let tasks = [];
+  try { tasks = JSON.parse(localStorage.getItem("tasks")) || []; } catch (e) {}
+  let filter = "未完了";
+  let editing = null;   // 編集中のタスク
+  let removed = null;   // 直前に削除したタスク
+  let selected = "";    // カレンダーで選んだ日
+  let view = new Date(); view.setDate(1);   // 表示中の月
+
+  // 今日の日付（YYYY-MM-DD）
+  const today = () => new Date().toLocaleDateString("sv-SE");
+
+  const filters = {
+    "未完了": t => !t.done,
+    "今日まで": t => !t.done && t.due && t.due <= today(),
+    "完了": t => t.done,
+    "すべて": t => true
+  };
+
+  function save() {
+    try { localStorage.setItem("tasks", JSON.stringify(tasks)); } catch (e) {}
+    syncSoon();
+  }
+
+  function button(label, onclick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = onclick;
+    return b;
+  }
+
+  // 次の期限を計算する。毎月は元の日を保ち、月末を超える場合は月末にする
+  function nextDate(task) {
+    const [y, m, d] = task.due.split("-").map(Number);
+    let date;
+    if (task.repeat === "毎月") {
+      const last = new Date(y, m + 1, 0).getDate();
+      date = new Date(y, m, Math.min(task.day || d, last));
+    } else {
+      date = new Date(y, m - 1, d + (task.repeat === "毎週" ? 7 : 1));
+    }
+    return date.toLocaleDateString("sv-SE");
+  }
+
+  function renderCalendar() {
+    const y = view.getFullYear(), m = view.getMonth();
+    $("title").textContent = `${y}年${m + 1}月`;
+    const cells = [..."日月火水木金土"].map(w => {
+      const b = document.createElement("b");
+      b.textContent = w;
+      return b;
+    });
+    // 1日の曜日まで空白を入れる
+    for (let i = 0; i < new Date(y, m, 1).getDay(); i++) cells.push(document.createElement("span"));
+    const last = new Date(y, m + 1, 0).getDate();
+    for (let d = 1; d <= last; d++) {
+      const date = new Date(y, m, d).toLocaleDateString("sv-SE");
+      const n = tasks.filter(t => t.due === date && !t.done).length;
+      const b = button("", () => {
+        selected = selected === date ? "" : date;
+        if (!editing) $("due").value = selected;
+        render();
+      });
+      b.append(d, document.createElement("br"), n ? `${n}件` : "");
+      if (date === today()) b.classList.add("today");
+      if (date === selected) b.classList.add("on");
+      cells.push(b);
+    }
+    $("cal").replaceChildren(...cells);
+  }
+
+  function render() {
+    renderCalendar();
+    $("heading").textContent = selected ? `${selected} のタスク` : `${filter}のタスク`;
+    $("filters").replaceChildren(...Object.keys(filters).map(name => {
+      const b = button(name, () => { filter = name; selected = ""; if (!editing) $("due").value = ""; render(); });
+      if (name === filter && !selected) b.className = "on";
+      return b;
+    }));
+
+    // 期限が近い順、同じなら優先度が高い順
+    const shown = tasks.filter(selected ? t => t.due === selected : filters[filter]).sort((a, b) =>
+      (a.due || "9999").localeCompare(b.due || "9999") || (a.pri || 2) - (b.pri || 2));
+
+    $("list").replaceChildren(...shown.map(task => {
+      const li = document.createElement("li");
+      if (task.done) li.className = "done";
+      else if (task.due && task.due < today()) li.className = "late";
+
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = !!task.done;
+      check.onchange = () => {
+        task.done = check.checked;
+        // 繰り返しタスクは、初めて完了したときに次の回を追加する
+        if (task.done && task.repeat && task.due && !task.spawned) {
+          task.spawned = true;
+          tasks.push({ ...task, due: nextDate(task), done: false, spawned: false, id: undefined });
+        }
+        save(); render();
+      };
+
+      const body = document.createElement("div");
+      body.textContent = task.text;
+      const info = document.createElement("small");
+      info.textContent = "優先度 " + ["高", "中", "低"][(task.pri || 2) - 1]
+        + (task.due ? "　期限 " + task.due : "")
+        + (task.repeat ? "　" + task.repeat : "")
+        + (li.className === "late" ? "（期限切れ）" : "");
+      body.append(info);
+
+      const edit = button("編集", () => {
+        editing = task;
+        $("text").value = task.text;
+        $("due").value = task.due || "";
+        $("pri").value = task.pri || 2;
+        $("repeat").value = task.repeat || "";
+        $("submit").textContent = "保存";
+        $("text").focus();
+      });
+      const del = button("削除", () => {
+        removed = task;
+        tasks = tasks.filter(t => t !== task);
+        if (editing === task) reset();
+        $("undo").hidden = false;
+        save(); render();
+      });
+
+      li.append(check, body, edit, del);
+      return li;
+    }));
+
+    $("count").textContent = `残り ${tasks.filter(t => !t.done).length} 件`;
+  }
+
+  function reset() {
+    editing = null;
+    $("form").reset();
+    $("submit").textContent = "追加";
+    $("due").value = selected;
+  }
+
+  $("form").onsubmit = e => {
+    e.preventDefault();
+    const data = { text: $("text").value.trim(), due: $("due").value, pri: Number($("pri").value), repeat: $("repeat").value };
+    // 繰り返しには期限が必要なので、空なら今日にする
+    if (data.repeat && !data.due) data.due = today();
+    data.day = data.due ? Number(data.due.slice(8)) : 0;
+    if (!data.text) return;
+    if (editing) Object.assign(editing, data);
+    else tasks.push({ ...data, done: false });
+    reset(); save(); render();
+  };
+
+  $("undo").querySelector("button").onclick = () => {
+    if (removed) tasks.push(removed);
+    removed = null;
+    $("undo").hidden = true;
+    save(); render();
+  };
+
+  $("prev").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+  $("next").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+
+  // 選んだ背景を保存して、次回も使う
+  try { $("bg").value = localStorage.getItem("bg") || "若葉"; } catch (e) {}
+  document.body.dataset.bg = $("bg").value;
+  $("bg").onchange = () => {
+    document.body.dataset.bg = $("bg").value;
+    try { localStorage.setItem("bg", $("bg").value); } catch (e) {}
+  };
+
+  // タスクをJSONファイルとしてダウンロードする
+  $("export").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(tasks, null, 2)], { type: "application/json" }));
+    a.download = `タスク帳_${today()}.json`;
+    a.click();
+  };
+
+  $("import").onclick = () => $("file").click();
+  $("file").onchange = async () => {
+    const file = $("file").files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      // タスク帳の形式かどうかを確認する
+      if (!Array.isArray(data) || !data.every(t => t && typeof t.text === "string")) throw new Error();
+      if (confirm(`今のタスク${tasks.length}件を、ファイルの${data.length}件に置き換えますか？`)) {
+        tasks = data;
+        removed = null;
+        $("undo").hidden = true;
+        reset(); save(); render();
+      }
+    } catch (e) {
+      alert("読み込めませんでした。タスク帳で保存したファイルを選んでください。");
+    }
+    $("file").value = "";   // 同じファイルをもう一度選べるようにする
+  };
+
+  // 期限のある未完了タスクを、カレンダー用の .ics ファイルにする
+  $("ics").onclick = () => {
+    const targets = tasks.filter(t => !t.done && t.due);
+    if (!targets.length) return alert("期限のある未完了タスクがありません。");
+    const day = d => d.replaceAll("-", "");
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//task-app//JA"];
+    for (const t of targets) {
+      t.id = t.id || Date.now().toString(36) + Math.random().toString(36).slice(2);
+      const end = new Date(t.due + "T00:00");
+      end.setDate(end.getDate() + 1);
+      lines.push("BEGIN:VEVENT", `UID:${t.id}@task-app`, `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${day(t.due)}`,
+        `DTEND;VALUE=DATE:${day(end.toLocaleDateString("sv-SE"))}`,
+        "SUMMARY:" + t.text.replace(/[\\;,]/g, "\\$&"),
+        "END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    save();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar" }));
+    a.download = "tasks.ics";
+    a.click();
+  };
+
+  // ---- Googleカレンダー連携 ----
+  const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+  let token = "", syncing = false, again = false;
+  const status = text => { $("status").textContent = text; };
+
+  $("google").onclick = () => {
+    if (!window.google) return status("Googleを読み込めません。少し待ってください");
+    let id = localStorage.getItem("clientId");
+    if (!id) {
+      id = (prompt("クライアントIDを貼り付けてください") || "").trim();
+      if (!id) return;
+      localStorage.setItem("clientId", id);
+    }
+    google.accounts.oauth2.initTokenClient({
+      client_id: id,
+      scope: "https://www.googleapis.com/auth/calendar.events",
+      callback: r => {
+        if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, "https://www.googleapis.com/auth/calendar.events"))
+          return status("カレンダーの許可がありません");
+        token = r.access_token;
+        syncSoon();
+      }
+    }).requestAccessToken();
+  };
+
+  async function call(method, path, body) {
+    const res = await fetch(API + path, {
+      method,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body)
+    });
+    // 404と410は、カレンダー側ですでに消えている
+    if (res.status === 404 || res.status === 410) return null;
+    if (res.status === 401) token = "";
+    if (!res.ok) throw new Error(res.status);
+    return res.status === 204 ? {} : res.json();
+  }
+
+  // タスクと前回送った内容を比べて、違う分だけ反映する
+  async function syncSoon() {
+    if (!token) return status("未連携（「Googleと連携」を押してください）");
+    if (syncing) { again = true; return; }
+    syncing = true;
+    status("反映中…");
+    try {
+      const map = JSON.parse(localStorage.getItem("gmap")) || {};
+      const store = () => localStorage.setItem("gmap", JSON.stringify(map));
+      const wanted = {};
+      for (const t of tasks.filter(t => t.due)) {
+        t.id = t.id || Date.now().toString(36) + Math.random().toString(36).slice(2);
+        const end = new Date(t.due + "T00:00");
+        end.setDate(end.getDate() + 1);
+        wanted[t.id] = {
+          summary: (t.done ? "✓ " : "") + t.text,
+          start: { date: t.due },
+          end: { date: end.toLocaleDateString("sv-SE") }
+        };
+      }
+      localStorage.setItem("tasks", JSON.stringify(tasks));
+      for (const id of Object.keys(map)) {
+        if (wanted[id]) continue;
+        await call("DELETE", "/" + map[id].event);
+        delete map[id]; store();
+      }
+      for (const [id, body] of Object.entries(wanted)) {
+        const sig = JSON.stringify(body);
+        if (map[id] && map[id].sig === sig) continue;
+        let ev = map[id] && await call("PATCH", "/" + map[id].event, body);
+        if (!ev || ev.status === "cancelled") ev = await call("POST", "", body);
+        if (!ev) throw new Error("404");
+        map[id] = { event: ev.id, sig }; store();
+      }
+      status("カレンダーに反映しました");
+    } catch (e) {
+      again = false;
+      status("反映できませんでした（" + e.message + "）。もう一度連携してください");
+    }
+    syncing = false;
+    if (again) { again = false; syncSoon(); }
+  }
+
+  render();
+</script>
+</body>
+</html>
