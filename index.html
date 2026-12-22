@@ -120,6 +120,7 @@
   };
 
   function save() {
+    stamp();
     try { localStorage.setItem("tasks", JSON.stringify(tasks)); } catch (e) {}
     syncSoon();
   }
@@ -326,6 +327,71 @@
     a.click();
   };
 
+  // ---- 端末間の同期（Googleドライブのアプリ専用領域） ----
+  const SCOPES = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/drive.appdata"];
+  const load = key => JSON.parse(localStorage.getItem(key)) || {};
+  const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+  const content = ({ updated, ...rest }) => JSON.stringify(rest);
+  const snapshot = () => keep("snap", Object.fromEntries(tasks.map(t => [t.id, content(t)])));
+  let driveId = "";
+
+  // 変更した時刻と、削除した記録を残す
+  function stamp() {
+    const snap = load("snap"), deleted = load("deleted"), now = Date.now();
+    for (const t of tasks) {
+      t.id = t.id || now.toString(36) + Math.random().toString(36).slice(2);
+      if (snap[t.id] !== content(t)) t.updated = now;
+      delete deleted[t.id];
+      delete snap[t.id];
+    }
+    for (const id in snap) deleted[id] = now;
+    keep("deleted", deleted);
+    snapshot();
+  }
+
+  async function drive(method, url, body) {
+    const res = await fetch("https://www.googleapis.com/" + url, {
+      method,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body)
+    });
+    if (res.status === 401) token = "";
+    if (!res.ok) throw new Error("ドライブ " + res.status);
+    return res.json();
+  }
+
+  // ドライブの内容と、この端末の内容をまとめる（新しい方を優先）
+  async function pull() {
+    const found = await drive("GET", "drive/v3/files?spaces=appDataFolder&q=name%3D'tasks.json'&fields=files(id)");
+    driveId = found.files.length ? found.files[0].id : "";
+    const remote = driveId ? await drive("GET", `drive/v3/files/${driveId}?alt=media`) : {};
+    const deleted = load("deleted");
+    for (const [id, time] of Object.entries(remote.deleted || {})) deleted[id] = Math.max(time, deleted[id] || 0);
+    const all = new Map(tasks.map(t => [t.id, t]));
+    for (const r of remote.tasks || []) {
+      const mine = all.get(r.id);
+      if (!mine) all.set(r.id, r);
+      else if ((r.updated || 0) > (mine.updated || 0)) Object.assign(mine, r);
+    }
+    tasks = [...all.values()].filter(t => !(deleted[t.id] >= (t.updated || 0)));
+    keep("deleted", deleted);
+    keep("gmap", { ...load("gmap"), ...remote.gmap });
+    keep("tasks", tasks);
+    snapshot();
+    render();
+  }
+
+  async function push() {
+    if (!driveId) driveId = (await drive("POST", "drive/v3/files", { name: "tasks.json", parents: ["appDataFolder"] })).id;
+    await drive("PATCH", `upload/drive/v3/files/${driveId}?uploadType=media`,
+      { tasks, deleted: load("deleted"), gmap: load("gmap") });
+  }
+
+  // 画面に戻ったときに、最新の内容を取り込む
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && token) syncSoon(); });
+  stamp();
+  keep("tasks", tasks);
+
   // ---- Googleカレンダー連携 ----
   const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
   let token = "", syncing = false, again = false;
@@ -341,10 +407,10 @@
     }
     google.accounts.oauth2.initTokenClient({
       client_id: id,
-      scope: "https://www.googleapis.com/auth/calendar.events",
+      scope: SCOPES.join(" "),
       callback: r => {
-        if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, "https://www.googleapis.com/auth/calendar.events"))
-          return status("カレンダーの許可がありません");
+        if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, ...SCOPES))
+          return status("カレンダーとドライブの両方を許可してください");
         token = r.access_token;
         syncSoon();
       }
@@ -369,8 +435,10 @@
     if (!token) return status("未連携（「Googleと連携」を押してください）");
     if (syncing) { again = true; return; }
     syncing = true;
-    status("反映中…");
+    status("同期中…");
     try {
+      stamp();
+      await pull();
       const map = JSON.parse(localStorage.getItem("gmap")) || {};
       const store = () => localStorage.setItem("gmap", JSON.stringify(map));
       const wanted = {};
@@ -398,10 +466,11 @@
         if (!ev) throw new Error("404");
         map[id] = { event: ev.id, sig }; store();
       }
-      status("カレンダーに反映しました");
+      await push();
+      status("同期しました");
     } catch (e) {
       again = false;
-      status("反映できませんでした（" + e.message + "）。もう一度連携してください");
+      status("同期できませんでした（" + e.message + "）。もう一度連携してください");
     }
     syncing = false;
     if (again) { again = false; syncSoon(); }
