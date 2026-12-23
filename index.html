@@ -70,6 +70,7 @@
     details div { right:auto; left:0; }
   }
   #search { width:100%; box-sizing:border-box; margin-bottom:.6rem; }
+  #catFilter { margin-bottom:.6rem; }
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -108,11 +109,13 @@
       <div class="options">
         <label>期限<input type="date" id="due"></label>
         <label>優先度<select id="pri"><option value="1">高</option><option value="2" selected>中</option><option value="3">低</option></select></label>
+        <label>カテゴリ<select id="cat"><option value="">なし</option><option>学校</option><option>バイト</option><option>遊び</option><option>その他</option></select></label>
         <label>繰り返し<select id="repeat"><option value="">なし</option><option>毎日</option><option>毎週</option><option>毎月</option></select></label>
       </div>
     </form>
     <div class="list-head"><h2 id="heading"></h2><div id="count"></div></div>
     <input type="search" id="search" placeholder="タスクを検索" aria-label="タスクを検索">
+    <select id="catFilter" aria-label="カテゴリで絞り込み"><option value="">すべてのカテゴリ</option><option>学校</option><option>バイト</option><option>遊び</option><option>その他</option></select>
     <ul id="list"></ul>
     <p id="undo" hidden>削除しました <button>元に戻す</button></p>
   </section>
@@ -210,7 +213,7 @@
     const q = $("search").value.trim().toLowerCase();
     if (q) $("heading").textContent = "検索結果";
     // 期限が近い順、同じなら優先度が高い順
-    const shown = tasks.filter(q ? t => t.text.toLowerCase().includes(q) : selected ? t => t.due === selected : filters[filter]).sort((a, b) =>
+    const shown = tasks.filter(q ? t => t.text.toLowerCase().includes(q) : selected ? t => t.due === selected : filters[filter]).filter(t => !$("catFilter").value || t.cat === $("catFilter").value).sort((a, b) =>
       (a.due || "9999").localeCompare(b.due || "9999") || (a.pri || 2) - (b.pri || 2));
 
     $("list").replaceChildren(...shown.map(task => {
@@ -237,6 +240,7 @@
       info.textContent = "優先度 " + ["高", "中", "低"][(task.pri || 2) - 1]
         + (task.due ? "　期限 " + task.due : "")
         + (task.repeat ? "　" + task.repeat : "")
+        + (task.cat ? "　【" + task.cat + "】" : "")
         + (li.className === "late" ? "（期限切れ）" : "");
       body.append(info);
 
@@ -246,6 +250,7 @@
         $("due").value = task.due || "";
         $("pri").value = task.pri || 2;
         $("repeat").value = task.repeat || "";
+        $("cat").value = task.cat || "";
         $("submit").textContent = "保存";
         $("text").focus();
       });
@@ -273,7 +278,7 @@
 
   $("form").onsubmit = e => {
     e.preventDefault();
-    const data = { text: $("text").value.trim(), due: $("due").value, pri: Number($("pri").value), repeat: $("repeat").value };
+    const data = { text: $("text").value.trim(), due: $("due").value, pri: Number($("pri").value), repeat: $("repeat").value, cat: $("cat").value };
     // 繰り返しには期限が必要なので、空なら今日にする
     if (data.repeat && !data.due) data.due = today();
     data.day = data.due ? Number(data.due.slice(8)) : 0;
@@ -291,6 +296,7 @@
   };
 
   $("search").oninput = render;
+  $("catFilter").onchange = render;
   $("prev").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
   $("next").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 
