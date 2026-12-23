@@ -199,7 +199,7 @@
       // Blenderで作った画像を表示。ないときは絵文字
       const img = new Image();
       img.alt = name;
-      img.width = 96;
+      img.width = 128;
       img.onerror = () => img.replaceWith(icon);
       img.src = `plant-${i + 1}.png`;
       $("plant").replaceChildren(img);
