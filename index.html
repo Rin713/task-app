@@ -71,6 +71,8 @@
   }
   #search { width:100%; box-sizing:border-box; margin-bottom:.6rem; }
   #catFilter { margin-bottom:.6rem; }
+  #notice { display:block; width:100%; margin-bottom:.8rem; text-align:left; white-space:pre-line; background:#fef3c7; border-color:#d97706; color:#78350f; font-weight:bold; }
+  #notice[hidden] { display:none; }
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -101,6 +103,7 @@
     <nav id="filters"></nav>
   </aside>
   <section class="panel">
+    <button type="button" id="notice" hidden></button>
     <form id="form">
       <div class="main-row">
         <input id="text" placeholder="何をしますか？" aria-label="やること" required>
@@ -109,7 +112,7 @@
       <div class="options">
         <label>期限<input type="date" id="due"></label>
         <label>優先度<select id="pri"><option value="1">高</option><option value="2" selected>中</option><option value="3">低</option></select></label>
-        <label>カテゴリ<select id="cat"><option value="">なし</option><option>学校</option><option>バイト</option><option>遊び</option><option>推し活</option><option>その他</option></select></label>
+        <label>カテゴリ<select id="cat"><option value="">なし</option><option>学校</option><option>バイト</option><option>遊び</option><option>その他</option></select></label>
         <label>繰り返し<select id="repeat"><option value="">なし</option><option>毎日</option><option>毎週</option><option>毎月</option></select></label>
       </div>
     </form>
@@ -202,6 +205,14 @@
 
   function render() {
     renderCalendar();
+    // 今日が期限と、期限切れのタスクを知らせる
+    const now = tasks.filter(t => !t.done && t.due === today());
+    const late = tasks.filter(t => !t.done && t.due && t.due < today());
+    $("notice").hidden = !now.length && !late.length;
+    $("notice").textContent = [
+      late.length ? `⚠ 期限切れ ${late.length}件` : "",
+      now.length ? `今日やること ${now.length}件：${now.map(t => t.text).join("、")}` : ""
+    ].filter(Boolean).join("\n");
     $("heading").textContent = selected ? `${selected} のタスク` : `${filter}のタスク`;
     $("filters").replaceChildren(...Object.keys(filters).map(name => {
       const b = button(name, () => { filter = name; selected = ""; if (!editing) $("due").value = ""; render(); });
@@ -296,6 +307,10 @@
   };
 
   $("search").oninput = render;
+  $("notice").onclick = () => {
+    filter = "今日まで"; selected = ""; $("search").value = ""; $("catFilter").value = "";
+    render();
+  };
   $("catFilter").onchange = render;
   $("prev").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
   $("next").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
