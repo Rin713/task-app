@@ -420,7 +420,7 @@
     if (stop) stop();
     stop = doc = null;
     $("login").textContent = user ? "ログアウト" : "ログイン";
-    if (!user) return status("未ログイン（この端末だけに保存）");
+    if (!user) return status("未ログイン");
     // 別の人がログインしたときは、前の人のデータを混ぜない
     const owner = localStorage.getItem("owner");
     if (owner && owner !== user.uid) {
