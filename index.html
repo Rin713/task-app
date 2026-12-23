@@ -58,18 +58,42 @@
     aside { order:2; }
   }
   #count { margin-top:.75rem; }
+  /* 背景を全画面に見せるため、枠は半透明にする */
+  body { min-height:100dvh; display:flex; flex-direction:column; }
+  header, .panel { background:color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter:blur(8px); }
+  main { flex:1; width:100%; max-width:90rem; box-sizing:border-box; align-items:stretch; margin:1.25rem auto 0; }
+  header details { position:relative; }
+  header summary { cursor:pointer; padding:.5rem .7rem; border:1px solid var(--line); border-radius:.4rem; }
+  details div { position:absolute; right:0; top:calc(100% + .4rem); display:grid; gap:.5rem; width:15rem; padding:.8rem; background:var(--card); border-radius:.6rem; box-shadow:0 4px 20px #0003; }
+  #form { display:block; margin:0 0 1.5rem; padding:1rem; background:var(--card); border:2px solid var(--accent); border-radius:.8rem; }
+  .main-row, .options, .list-head { display:flex; flex-wrap:wrap; gap:.6rem; }
+  .main-row #text { flex:1 1 12rem; font-size:1.15rem; }
+  .options { margin-top:.8rem; }
+  .options label { flex:1 1 8rem; display:grid; gap:.2rem; font-size:.8rem; }
+  .list-head { justify-content:space-between; align-items:baseline; margin-bottom:.6rem; }
+  #count { margin:0; }
+  @media (max-width:48rem) {
+    main { margin-top:.75rem; }
+    header h1 { flex-basis:100%; }
+    details div { right:auto; left:0; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>タスク帳</h1>
-  <label>背景 <select id="bg"><option>若葉</option><option>空</option><option>桜</option><option>無地</option></select></label>
-  <button type="button" id="export">バックアップを保存</button>
-  <button type="button" id="import">バックアップから復元</button>
-  <button type="button" id="ics">カレンダーに書き出す</button>
-  <button type="button" id="google">Googleと連携</button>
   <span id="status"></span>
-  <input type="file" id="file" accept=".json" hidden>
+  <button type="button" id="google">Googleと連携</button>
+  <details>
+    <summary>設定</summary>
+    <div>
+      <label>背景 <select id="bg"><option>若葉</option><option>空</option><option>桜</option><option>無地</option></select></label>
+      <button type="button" id="export">バックアップを保存</button>
+      <button type="button" id="import">バックアップから復元</button>
+      <button type="button" id="ics">カレンダー用に書き出す</button>
+      <input type="file" id="file" accept=".json" hidden>
+    </div>
+  </details>
 </header>
 <main>
   <aside class="panel">
@@ -78,21 +102,18 @@
     <nav id="filters"></nav>
   </aside>
   <section class="panel">
-    <h2 id="heading"></h2>
-    <div id="count"></div>
     <form id="form">
-      <input id="text" placeholder="やることを入力" aria-label="やること" required>
-      <input type="date" id="due" aria-label="期限">
-      <select id="pri" aria-label="優先度">
-        <option value="1">優先度 高</option>
-        <option value="2" selected>優先度 中</option>
-        <option value="3">優先度 低</option>
-      </select>
-      <select id="repeat" aria-label="繰り返し">
-        <option value="">繰り返しなし</option><option>毎日</option><option>毎週</option><option>毎月</option>
-      </select>
-      <button id="submit">追加</button>
+      <div class="main-row">
+        <input id="text" placeholder="何をしますか？" aria-label="やること" required>
+        <button id="submit">追加</button>
+      </div>
+      <div class="options">
+        <label>期限<input type="date" id="due"></label>
+        <label>優先度<select id="pri"><option value="1">高</option><option value="2" selected>中</option><option value="3">低</option></select></label>
+        <label>繰り返し<select id="repeat"><option value="">なし</option><option>毎日</option><option>毎週</option><option>毎月</option></select></label>
+      </div>
     </form>
+    <div class="list-head"><h2 id="heading"></h2><div id="count"></div></div>
     <ul id="list"></ul>
     <p id="undo" hidden>削除しました <button>元に戻す</button></p>
   </section>
