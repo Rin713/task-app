@@ -73,6 +73,10 @@
   #catFilter { margin-bottom:.6rem; }
   #notice { display:block; width:100%; margin-bottom:.8rem; text-align:left; white-space:pre-line; background:#fef3c7; border-color:#d97706; color:#78350f; font-weight:bold; }
   #notice[hidden] { display:none; }
+  #garden { display:flex; align-items:center; gap:1rem; margin-bottom:.8rem; padding:.8rem 1rem; background:var(--card); border-radius:.8rem; }
+  #garden > div:last-child { flex:1; }
+  #plant { font-size:3.5rem; line-height:1; }
+  #growth { width:100%; accent-color:var(--accent); }
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -103,6 +107,10 @@
     <nav id="filters"></nav>
   </aside>
   <section class="panel">
+    <div id="garden">
+      <div id="plant"></div>
+      <div><strong id="stage"></strong><progress id="growth"></progress><small id="nextStage"></small></div>
+    </div>
     <button type="button" id="notice" hidden></button>
     <form id="form">
       <div class="main-row">
@@ -112,7 +120,7 @@
       <div class="options">
         <label>期限<input type="date" id="due"></label>
         <label>優先度<select id="pri"><option value="1">高</option><option value="2" selected>中</option><option value="3">低</option></select></label>
-        <label>カテゴリ<select id="cat"><option value="">なし</option><option>学校</option><option>バイト</option><option>遊び</option><option>推し活</option><option>その他</option></select></label>
+        <label>カテゴリ<select id="cat"><option value="">なし</option><option>学校</option><option>バイト</option><option>遊び</option><option>その他</option></select></label>
         <label>繰り返し<select id="repeat"><option value="">なし</option><option>毎日</option><option>毎週</option><option>毎月</option></select></label>
       </div>
     </form>
@@ -176,6 +184,33 @@
     return date.toLocaleDateString("sv-SE");
   }
 
+  // 育つ段階：[必要な完了数, 絵, 名前]
+  const STAGES = [[0, "🌰", "たね"], [3, "🌱", "め"], [7, "🌿", "わかば"], [15, "🪴", "なえ"], [30, "🌳", "き"], [50, "🌸", "まんかい"]];
+
+  function renderGarden() {
+    const done = tasks.filter(t => t.done).length;
+    const i = STAGES.findLastIndex(s => done >= s[0]);
+    const [from, icon, name] = STAGES[i], next = STAGES[i + 1];
+    // 段階が上がったときだけ、はねる動きをつける
+    const old = $("plant").dataset.stage;
+    const grew = old && old !== String(i);
+    if (old !== String(i)) {
+      $("plant").dataset.stage = i;
+      // Blenderで作った画像を表示。ないときは絵文字
+      const img = new Image();
+      img.alt = name;
+      img.width = 96;
+      img.onerror = () => img.replaceWith(icon);
+      img.src = `plant-${i + 1}.png`;
+      $("plant").replaceChildren(img);
+    }
+    if (grew) $("plant").animate([{ scale: 1 }, { scale: 1.6 }, { scale: 1 }], 700);
+    $("stage").textContent = `${name}（完了 ${done}件）`;
+    $("growth").max = next ? next[0] - from : 1;
+    $("growth").value = next ? done - from : 1;
+    $("nextStage").textContent = next ? `あと${next[0] - done}件で育ちます` : "満開になりました！";
+  }
+
   function renderCalendar() {
     const y = view.getFullYear(), m = view.getMonth();
     $("title").textContent = `${y}年${m + 1}月`;
@@ -205,6 +240,7 @@
 
   function render() {
     renderCalendar();
+    renderGarden();
     // 今日が期限と、期限切れのタスクを知らせる
     const now = tasks.filter(t => !t.done && t.due === today());
     const late = tasks.filter(t => !t.done && t.due && t.due < today());
