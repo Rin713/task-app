@@ -77,6 +77,7 @@
     header h1 { flex-basis:100%; }
     details div { right:auto; left:0; }
   }
+  #search { width:100%; box-sizing:border-box; margin-bottom:.6rem; }
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -119,6 +120,7 @@
       </div>
     </form>
     <div class="list-head"><h2 id="heading"></h2><div id="count"></div></div>
+    <input type="search" id="search" placeholder="タスクを検索" aria-label="タスクを検索">
     <ul id="list"></ul>
     <p id="undo" hidden>削除しました <button>元に戻す</button></p>
   </section>
@@ -212,8 +214,11 @@
       return b;
     }));
 
+    // 検索中は、すべてのタスクから探す
+    const q = $("search").value.trim().toLowerCase();
+    if (q) $("heading").textContent = "検索結果";
     // 期限が近い順、同じなら優先度が高い順
-    const shown = tasks.filter(selected ? t => t.due === selected : filters[filter]).sort((a, b) =>
+    const shown = tasks.filter(q ? t => t.text.toLowerCase().includes(q) : selected ? t => t.due === selected : filters[filter]).sort((a, b) =>
       (a.due || "9999").localeCompare(b.due || "9999") || (a.pri || 2) - (b.pri || 2));
 
     $("list").replaceChildren(...shown.map(task => {
@@ -293,6 +298,7 @@
     save(); render();
   };
 
+  $("search").oninput = render;
   $("prev").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
   $("next").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 
