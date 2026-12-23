@@ -78,6 +78,10 @@
     details div { right:auto; left:0; }
   }
 </style>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f766e">
 </head>
 <body>
 <header>
@@ -420,7 +424,7 @@
     if (stop) stop();
     stop = doc = null;
     $("login").textContent = user ? "ログアウト" : "ログイン";
-    if (!user) return status("未ログイン");
+    if (!user) return status("未ログイン（この端末だけに保存）");
     // 別の人がログインしたときは、前の人のデータを混ぜない
     const owner = localStorage.getItem("owner");
     if (owner && owner !== user.uid) {
