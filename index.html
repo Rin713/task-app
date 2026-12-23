@@ -97,7 +97,7 @@
     <p id="undo" hidden>削除しました <button>元に戻す</button></p>
   </section>
 </main>
-<footer>データはこのブラウザに保存されます</footer>
+<footer>データはこの端末のブラウザに保存されます。ときどきバックアップしてください。<br>「Googleと連携」を使うと、自分のGoogleドライブとカレンダーに同期します（登録されたテストユーザーのみ）。</footer>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
   const $ = id => document.getElementById(id);
@@ -399,14 +399,8 @@
 
   $("google").onclick = () => {
     if (!window.google) return status("Googleを読み込めません。少し待ってください");
-    let id = localStorage.getItem("clientId");
-    if (!id) {
-      id = (prompt("クライアントIDを貼り付けてください") || "").trim();
-      if (!id) return;
-      localStorage.setItem("clientId", id);
-    }
     google.accounts.oauth2.initTokenClient({
-      client_id: id,
+      client_id: "385027013865-jb85e5dm4dikeum3rco28te7149e6dmc.apps.googleusercontent.com",
       scope: SCOPES.join(" "),
       callback: r => {
         if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, ...SCOPES))
