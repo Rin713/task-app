@@ -83,7 +83,8 @@
 <header>
   <h1>タスク帳</h1>
   <span id="status"></span>
-  <button type="button" id="google">Googleと連携</button>
+  <button type="button" id="login">ログイン</button>
+  <button type="button" id="google">カレンダー連携</button>
   <details>
     <summary>設定</summary>
     <div>
@@ -118,8 +119,11 @@
     <p id="undo" hidden>削除しました <button>元に戻す</button></p>
   </section>
 </main>
-<footer>データはこの端末のブラウザに保存されます。ときどきバックアップしてください。<br>「Googleと連携」を使うと、自分のGoogleドライブとカレンダーに同期します</footer>
+<footer>ログインするとタスクはデータベースに保存され、どの端末でも使えます。<br><a href="privacy.html">プライバシーポリシー</a></footer>
 <script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   let tasks = [];
@@ -143,6 +147,7 @@
   function save() {
     stamp();
     try { localStorage.setItem("tasks", JSON.stringify(tasks)); } catch (e) {}
+    cloud();
     syncSoon();
   }
 
@@ -349,12 +354,11 @@
   };
 
   // ---- 端末間の同期（Googleドライブのアプリ専用領域） ----
-  const SCOPES = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/drive.appdata"];
+  const SCOPES = ["https://www.googleapis.com/auth/calendar.events"];
   const load = key => JSON.parse(localStorage.getItem(key)) || {};
   const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
   const content = ({ updated, ...rest }) => JSON.stringify(rest);
   const snapshot = () => keep("snap", Object.fromEntries(tasks.map(t => [t.id, content(t)])));
-  let driveId = "";
 
   // 変更した時刻と、削除した記録を残す
   function stamp() {
@@ -370,22 +374,8 @@
     snapshot();
   }
 
-  async function drive(method, url, body) {
-    const res = await fetch("https://www.googleapis.com/" + url, {
-      method,
-      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: body && JSON.stringify(body)
-    });
-    if (res.status === 401) token = "";
-    if (!res.ok) throw new Error("ドライブ " + res.status);
-    return res.json();
-  }
-
-  // ドライブの内容と、この端末の内容をまとめる（新しい方を優先）
-  async function pull() {
-    const found = await drive("GET", "drive/v3/files?spaces=appDataFolder&q=name%3D'tasks.json'&fields=files(id)");
-    driveId = found.files.length ? found.files[0].id : "";
-    const remote = driveId ? await drive("GET", `drive/v3/files/${driveId}?alt=media`) : {};
+  // ほかの端末の内容と、この端末の内容をまとめる（新しい方を優先）
+  function merge(remote) {
     const deleted = load("deleted");
     for (const [id, time] of Object.entries(remote.deleted || {})) deleted[id] = Math.max(time, deleted[id] || 0);
     const all = new Map(tasks.map(t => [t.id, t]));
@@ -402,11 +392,57 @@
     render();
   }
 
-  async function push() {
-    if (!driveId) driveId = (await drive("POST", "drive/v3/files", { name: "tasks.json", parents: ["appDataFolder"] })).id;
-    await drive("PATCH", `upload/drive/v3/files/${driveId}?uploadType=media`,
-      { tasks, deleted: load("deleted"), gmap: load("gmap") });
+  // ---- データベース（Firebase） ----
+  firebase.initializeApp({
+    apiKey: "AIzaSyB2ajUONdRYrUndVr4anV9ezD32cUHZW3s",
+    authDomain: "task-app-518509.firebaseapp.com",
+    projectId: "task-app-518509",
+    appId: "1:1040362414848:web:9198578e2a5e837da389e5"
+  });
+  const db = firebase.firestore();
+  let doc = null, stop = null, queue = Promise.resolve();
+
+  // データベースとまとめてから保存する（順番に1つずつ実行）
+  function cloud() {
+    const ref = doc;
+    if (!ref) return queue;
+    queue = queue.then(() => db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (ref !== doc) return;
+      merge(snap.exists ? JSON.parse(snap.data().json) : {});
+      tx.set(ref, { json: JSON.stringify({ tasks, deleted: load("deleted"), gmap: load("gmap") }) });
+    })).then(() => status("保存しました"))
+      .catch(e => status("保存できませんでした（" + e.code + "）"));
+    return queue;
   }
+
+  firebase.auth().onAuthStateChanged(user => {
+    if (stop) stop();
+    stop = doc = null;
+    $("login").textContent = user ? "ログアウト" : "ログイン";
+    if (!user) return status("未ログイン（この端末だけに保存）");
+    // 別の人がログインしたときは、前の人のデータを混ぜない
+    const owner = localStorage.getItem("owner");
+    if (owner && owner !== user.uid) {
+      tasks = [];
+      ["tasks", "deleted", "snap", "gmap"].forEach(k => localStorage.removeItem(k));
+      render();
+    }
+    localStorage.setItem("owner", user.uid);
+    doc = db.collection("users").doc(user.uid);
+    cloud();
+    // ほかの端末の変更をすぐ受け取る
+    stop = doc.onSnapshot(snap => {
+      if (snap.exists && !snap.metadata.hasPendingWrites) { merge(JSON.parse(snap.data().json)); syncSoon(); }
+    }, e => status("読み込めませんでした（" + e.code + "）"));
+  });
+
+  $("login").onclick = () => {
+    if (doc) return firebase.auth().signOut();
+    firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider())
+      .catch(e => status("ログインできませんでした（" + e.code + "）"));
+  };
+  window.addEventListener?.("online", cloud);
 
   // 画面に戻ったときに、最新の内容を取り込む
   document.addEventListener("visibilitychange", () => { if (!document.hidden && token) syncSoon(); });
@@ -425,7 +461,7 @@
       scope: SCOPES.join(" "),
       callback: r => {
         if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, ...SCOPES))
-          return status("カレンダーとドライブの両方を許可してください");
+          return status("カレンダーを許可してください");
         token = r.access_token;
         syncSoon();
       }
@@ -440,6 +476,7 @@
     });
     // 404と410は、カレンダー側ですでに消えている
     if (res.status === 404 || res.status === 410) return null;
+    if (res.status === 409) return { conflict: true };
     if (res.status === 401) token = "";
     if (!res.ok) throw new Error(res.status);
     return res.status === 204 ? {} : res.json();
@@ -447,13 +484,13 @@
 
   // タスクと前回送った内容を比べて、違う分だけ反映する
   async function syncSoon() {
-    if (!token) return status("未連携（「Googleと連携」を押してください）");
+    if (!token) return;
     if (syncing) { again = true; return; }
     syncing = true;
-    status("同期中…");
+    status("カレンダーに反映中…");
     try {
       stamp();
-      await pull();
+      const before = localStorage.getItem("gmap");
       const map = JSON.parse(localStorage.getItem("gmap")) || {};
       const store = () => localStorage.setItem("gmap", JSON.stringify(map));
       const wanted = {};
@@ -476,16 +513,21 @@
       for (const [id, body] of Object.entries(wanted)) {
         const sig = JSON.stringify(body);
         if (map[id] && map[id].sig === sig) continue;
-        let ev = map[id] && await call("PATCH", "/" + map[id].event, body);
-        if (!ev || ev.status === "cancelled") ev = await call("POST", "", body);
+        const live = { ...body, status: "confirmed" };
+        let ev = map[id] && await call("PATCH", "/" + map[id].event, live);
+        if (!ev) {
+          const eid = "t" + [...id].map(c => c.charCodeAt(0).toString(16)).join("");
+          ev = await call("POST", "", { ...body, id: eid });
+          if (ev && ev.conflict) ev = await call("PATCH", "/" + eid, live);
+        }
         if (!ev) throw new Error("404");
         map[id] = { event: ev.id, sig }; store();
       }
-      await push();
-      status("同期しました");
+      if (localStorage.getItem("gmap") !== before) await cloud();
+      status("カレンダーに反映しました");
     } catch (e) {
       again = false;
-      status("同期できませんでした（" + e.message + "）。もう一度連携してください");
+      status("反映できませんでした（" + e.message + "）。もう一度連携してください");
     }
     syncing = false;
     if (again) { again = false; syncSoon(); }
