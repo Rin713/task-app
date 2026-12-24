@@ -82,6 +82,42 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0f766e">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+  /* ---- 育てる庭のデザイン ---- */
+  :root { --text:#1f3a2e; --line:#e1e8df; --accent:#23704f; --card:#fffefa; }
+  body { font-family:"Zen Maru Gothic", "BIZ UDPGothic", sans-serif; font-weight:500; }
+  input, select, button, summary { border-radius:999px; transition:transform .1s, box-shadow .15s; }
+  input, select { padding:.65rem 1rem; }
+  button:hover { box-shadow:0 3px 10px #1f3a2e22; }
+  button:active { transform:scale(.96); }
+  :focus-visible { outline:3px solid #f0b429; outline-offset:2px; }
+  header { background:var(--accent); color:#fff; }
+  header h1 { color:#fff; font-weight:900; letter-spacing:.08em; }
+  header button, header summary { color:var(--text); border:0; }
+  details div { color:var(--text); }
+  .panel { border-radius:1.5rem; box-shadow:0 10px 30px #1f3a2e14; }
+  #garden { gap:1.5rem; padding:1.25rem 1.5rem; border-radius:1.5rem; background:linear-gradient(135deg,#dff1d8,#fdf3c9); }
+  #plant { font-size:5rem; min-width:9rem; text-align:center; }
+  #stage { font-size:1.4rem; font-weight:900; display:block; }
+  #growth { height:.9rem; }
+  #form { border:0; background:#eef5ea; border-radius:1.5rem; padding:1.25rem; }
+  #submit { padding-inline:1.8rem; font-weight:900; }
+  ul { border:0; background:none; }
+  li { margin-bottom:.6rem; border:0; border-left:.45rem solid #e9b949; border-radius:1rem; background:var(--card); box-shadow:0 2px 10px #1f3a2e14; padding:.9rem 1rem; }
+  li[data-pri="1"] { border-left-color:#df6b57; }
+  li[data-pri="3"] { border-left-color:#8bb8a8; }
+  li input[type=checkbox] { appearance:none; flex:none; width:1.6rem; height:1.6rem; padding:0; border:2px solid var(--accent); border-radius:50%; cursor:pointer; }
+  li input[type=checkbox]:checked { background:var(--accent); box-shadow:inset 0 0 0 4px #fff; }
+  li button { border:0; background:#f0f3ee; font-size:.85rem; }
+  #cal button { border:0; border-radius:.8rem; }
+  #cal .today { border:2px solid var(--accent); }
+  #cal .on { background:var(--accent); color:#fff; }
+  nav button { border:0; padding:.7rem 1.2rem; font-weight:700; }
+  nav .on { background:var(--accent); color:#fff; }
+  @media (max-width:48rem) { #garden { gap:.8rem; padding:1rem; } #plant { min-width:6rem; } #plant img { width:100px; } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
 </head>
 <body>
 <header>
@@ -199,7 +235,7 @@
       // Blenderで作った画像を表示。ないときは絵文字
       const img = new Image();
       img.alt = name;
-      img.width = 128;
+      img.width = 150;
       img.onerror = () => img.replaceWith(icon);
       img.src = `plant-${i + 1}.png`;
       $("plant").replaceChildren(img);
@@ -265,6 +301,7 @@
 
     $("list").replaceChildren(...shown.map(task => {
       const li = document.createElement("li");
+      li.dataset.pri = task.pri || 2;
       if (task.done) li.className = "done";
       else if (task.due && task.due < today()) li.className = "late";
 
