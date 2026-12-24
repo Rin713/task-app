@@ -1,7 +1,7 @@
 // ネットがないときのために、アプリのファイルを保存しておく
-const CACHE = "task-app-v1";
+const CACHE = "task-app-v2";
 const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
-const FILES = ["./", "index.html", "manifest.json", "icon-192.png",
+const FILES = ["./", "index.html", "style.css", "app.js", "manifest.json", "icon-192.png",
   SDK + "firebase-app-compat.js", SDK + "firebase-auth-compat.js", SDK + "firebase-firestore-compat.js"];
 
 self.addEventListener("install", e => {
