@@ -489,13 +489,13 @@
   }
 
   // ---- データベース（Firebase） ----
-  firebase.initializeApp({
+  if (window.firebase) firebase.initializeApp({
     apiKey: "AIzaSyB2ajUONdRYrUndVr4anV9ezD32cUHZW3s",
     authDomain: "task-app-518509.firebaseapp.com",
     projectId: "task-app-518509",
     appId: "1:1040362414848:web:9198578e2a5e837da389e5"
   });
-  const db = firebase.firestore();
+  const db = window.firebase && firebase.firestore();
   let doc = null, stop = null, queue = Promise.resolve();
 
   // データベースとまとめてから保存する（順番に1つずつ実行）
@@ -512,7 +512,7 @@
     return queue;
   }
 
-  firebase.auth().onAuthStateChanged(user => {
+  if (window.firebase) firebase.auth().onAuthStateChanged(user => {
     if (stop) stop();
     stop = doc = null;
     $("login").textContent = user ? "ログアウト" : "ログイン";
@@ -534,6 +534,7 @@
   });
 
   $("login").onclick = () => {
+    if (!window.firebase) return status("ログイン機能を読み込めません。公開URLを開き直してください");
     if (doc) return firebase.auth().signOut();
     firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider())
       .catch(e => status("ログインできませんでした（" + e.code + "）"));
